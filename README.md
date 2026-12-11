@@ -85,7 +85,7 @@ With plain first-come-first-served, the best bot wins, and a million clicks land
 
 ### The Redis gate
 
-A short Redis script, `gate.lua`, runs as one atomic step:
+[`gate.lua`](poc/gate.lua), a short Redis script, runs as one atomic step:
 
 1. Does this user already have a claim? `WON` returns their order. `PENDING` means they already hold a permit, so the pod **goes straight to Postgres to finish** with the original quantity and order ID.
 2. Is the counter missing? Return `PAUSED`. Missing data must never look like "sold out" or "unlimited".
@@ -132,7 +132,7 @@ Overload can make the sale slower, but it **can't cause overselling**.
 
 ### The Postgres claim
 
-A Postgres function, `claim_batch`, does three things in one transaction: creates the orders, picks free tickets, and assigns them. This is the key query:
+[`claim_batch`](poc/schema.sql), a Postgres function, does three things in one transaction: creates the orders, picks free tickets, and assigns them. This is the key query:
 
 ```sql
 SELECT ticket_no FROM tickets
@@ -298,7 +298,7 @@ At these sizes, the claim path can run 30 batches at once. Even at a slow 50 ms 
 
 ## 9. Proof
 
-I built a proof of concept of the Redis script and Postgres function above, and audited the whole database after each sale scenario. This repository contains only the design document, not that test code.
+The [`poc`](poc) folder runs the Redis script and Postgres function above. [`test.js`](poc/test.js) audits the whole database after each sale scenario.
 
 | # | Scenario | Result |
 |---|---|---|
@@ -335,6 +335,18 @@ No run ever oversold. Timing is less certain: one laptop runs the buyers, pods, 
 | Maximum speed, **no pipelining** (earlier script) | **35–49k/s** | 1–6 ms | not measured | not measured |
 
 Three lessons. Pipelining is what makes the target reachable. Limiting the queue prevents a collapse under overload: the 99th percentile fell from 8 seconds to 56 ms. And protecting lost replies has a cost: in alternating runs at 100k/s, the 99th percentile rose from 65–111 ms to 180–607 ms. At our 50k/s target, that's a fair price.
+
+### Run it yourself
+
+You need Docker and Node 20+. Use throwaway databases only: the tests **erase everything** in the Postgres and Redis they connect to.
+
+```bash
+docker run -d --name fs-pg -e POSTGRES_PASSWORD=pw -p 55432:5432 postgres:17 -c max_connections=200
+docker run -d --name fs-redis -p 56379:6379 redis:7
+cd poc && npm install && npm test
+node redis-load.js 50000 30 10000        # requests/s, seconds, tickets
+node redis-load.js 150000 10 10000 100   # the last number limits waiting requests
+```
 
 ### Limits of this proof
 
