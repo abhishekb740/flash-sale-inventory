@@ -13,7 +13,7 @@
 
 If Redis crashes, loses data, or hands out too many permits, Postgres still can't oversell, because there is no 10,001st row. Redis errors can slow the sale down, but they can't make it wrong.
 
-**I tested this on real Postgres and Redis.** On one laptop, 100,000 buyers competed for 10,000 tickets. All of them sold in **1.3–2.8 seconds in 18 of 21 runs, with no overselling in any**. The other three took 4.3–4.4 seconds while the laptop was running slowly. **Batching gives the speed; ticket rows give the safety**, because each ticket can have only one owner. See [section 9](#9-proof).
+**I tested this on real Postgres and Redis.** On one laptop, 100,000 buyers competed for 10,000 tickets. All of them sold in **1.3–2.9 seconds in 20 of 24 runs, with no overselling in any**. The other four took 3.3–4.4 seconds; the laptop's speed varied a lot between runs. **Batching gives the speed; ticket rows give the safety**, because each ticket can have only one owner. See [section 9](#9-proof).
 
 ## 2. What "sold in 3 seconds" means
 
@@ -303,7 +303,7 @@ The [`poc`](poc) folder runs the Redis script and Postgres function above. [`tes
 | # | Scenario | Result |
 |---|---|---|
 | 0 | *One stock counter, **without batching*** | *Usually 10–14 s; 38 s at worst. Shows the cost of one transaction per sale. Not a fair comparison with our batched design; we didn't test a batched counter* |
-| 1 | 100k buyers in waves, 10% double-clicking (21 runs) | 10,000 sold every time. **18 runs took 1.3–2.8 s; 3 took 4.3–4.4 s** |
+| 1 | 100k buyers in waves, 10% double-clicking (24 runs) | 10,000 sold every time. **20 runs took 1.3–2.9 s; 4 took 3.3–4.4 s** |
 | 1b | Same crowd, all in one instant, no waves | 10,000 sold every time, in 2.5–6.3 s |
 | 2 | Orders of 1–4 tickets | 10,000 sold, none left over |
 | 3 | **Redis hands out 25,000 permits** | Exactly 10,000 sold |
@@ -347,6 +347,8 @@ cd poc && npm install && npm test
 node redis-load.js 50000 30 10000        # requests/s, seconds, tickets
 node redis-load.js 150000 10 10000 100   # the last number limits waiting requests
 ```
+
+On a busy or slow machine, the `under 3 s` check can fail. The no-oversell checks should always pass.
 
 ### Limits of this proof
 
